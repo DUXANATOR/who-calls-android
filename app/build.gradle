@@ -1,0 +1,56 @@
+plugins { id 'com.android.application' }
+
+def cpuList = providers.gradleProperty('abis').getOrElse('arm64-v8a,x86_64')
+def signingFile = System.getenv('WHOCALLS_KEYSTORE')
+android {
+    namespace 'io.github.duxanator.whocalls'
+    compileSdk 36
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId 'io.github.duxanator.whocalls'
+        minSdk 31
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        testInstrumentationRunner 'io.github.duxanator.whocalls.Checks'
+    }
+    signingConfigs {
+        if (signingFile) {
+            localRelease {
+                storeFile file(signingFile)
+                storePassword System.getenv('WHOCALLS_PASSWORD')
+                keyAlias 'whocalls'
+                keyPassword System.getenv('WHOCALLS_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingFile) signingConfig signingConfigs.localRelease
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets {
+        main {
+            jniLibs.srcDir layout.buildDirectory.dir('generated/voice/jni')
+            assets.srcDir layout.buildDirectory.dir('generated/voice/assets')
+        }
+    }
+    androidResources { noCompress += ['zip'] }
+    packaging { jniLibs { useLegacyPackaging = true } }
+    lint { disable 'SetTextI18n', 'HardcodedText' }
+}
+
+def prepareSpeech = tasks.register('prepareSpeech', Exec) {
+    inputs.files(rootProject.file('scripts/voice.py'), rootProject.file('LICENSE'), fileTree('src/main/cpp'))
+    inputs.property('abis', cpuList)
+    outputs.dir(layout.buildDirectory.dir('generated/voice'))
+    workingDir rootProject.projectDir
+    commandLine System.getenv('PYTHON') ?: 'python', 'scripts/voice.py', '--abis', cpuList,
+            '--sdk', android.sdkDirectory.absolutePath, '--ndk', android.ndkVersion
+}
+tasks.named('preBuild').configure { dependsOn prepareSpeech }

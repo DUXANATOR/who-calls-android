@@ -1,0 +1,100 @@
+package io.github.duxanator.whocalls;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.media.AudioDeviceInfo;
+import android.os.Bundle;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Arrays;
+
+/** Dependency-free device checks. Run only on a disposable emulator, see README. */
+public final class Checks extends Instrumentation {
+    private int checks;
+    private void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+        checks++;
+    }
+
+    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+
+    @Override public void onStart() {
+        Bundle report = new Bundle();
+        try {
+            Context c = getTargetContext();
+            check(!Routes.supported(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), "speaker");
+            check(!Routes.supported(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE), "earpiece");
+            check(!Routes.supported(AudioDeviceInfo.TYPE_BLE_SPEAKER), "LE speaker");
+            check(Routes.supported(AudioDeviceInfo.TYPE_BLUETOOTH_SCO), "hands-free");
+            check(Routes.supported(AudioDeviceInfo.TYPE_WIRED_HEADSET), "wired");
+            check(Routes.supported(AudioDeviceInfo.TYPE_BLE_HEADSET), "LE");
+            check(Routes.supported(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), "A2DP");
+            check(Routes.supported(AudioDeviceInfo.TYPE_USB_HEADSET), "usb");
+            check(CallerText.phrase("Лена", null, false, CallerText.Mode.QUIET).equals("Лена"), "contact");
+            check(CallerText.phrase(null, "", true, CallerText.Mode.QUIET).equals("Номер скрыт"), "hidden");
+            String num = "+7 (962) 123-57-57";
+            String full = CallerText.phrase(null, num, false, CallerText.Mode.FULL);
+            check(full.equals("плюс семь, девятьсот шестьдесят два, сто двадцать три, пятьдесят семь, пятьдесят семь"), "full");
+            check(CallerText.phrase(null, num, false, CallerText.Mode.LAST).equals("пятьдесят семь, пятьдесят семь"), "tail");
+            check(CallerText.phrase(null, "1230507", false, CallerText.Mode.LAST).equals("ноль пять, ноль семь"), "zeros");
+            check(CallerText.phrase(null, "112", false, CallerText.Mode.BOTH).equals("Неизвестный, один, двенадцать"), "combined");
+            check(CallerText.phrase(null, num, false, CallerText.Mode.NOTICE).equals("Неизвестный номер"), "notice");
+            check(CallerText.phrase(null, num, false, CallerText.Mode.QUIET).isEmpty(), "silence");
+            check(CallerText.phrase(null, null, false, CallerText.Mode.NOTICE).isEmpty(), "missing number");
+            Privacy.clearHistory(c);
+            check(!Privacy.recordUnknown(c, num, 1000000), "first");
+            check(Privacy.recordUnknown(c, "89621235757", 1010000), "repeat");
+            check(!Privacy.recordUnknown(c, num, 1610001), "expired");
+            Privacy.clearHistory(c);
+
+            Settings.prefs(c).edit().clear().commit();
+            Settings s = new Settings(c);
+            short[] one = SpeechEngine.speak(c, "Лена", s);
+            verifyVoice(c, "elena", one);
+            short[] longNumber = SpeechEngine.speak(c, full, s);
+            verifyVoice(c, "full", longNumber);
+            check(longNumber.length > one.length * 3, "whole phone number");
+            byte[] data = Adpcm.encode(one);
+            check(data.length < one.length * 0.51, "compression");
+            short[] decoded = Adpcm.decode(data);
+            check(decoded.length == one.length, "size");
+            verifyVoice(c, "cached", decoded);
+            if (Access.contacts(c)) {
+                NameAudio.load(c, "Лена", s);
+                check(Arrays.equals(NameAudio.load(c, "Лена", s), decoded), "cache hit");
+                check(NameAudio.size(c) <= NameAudio.LIMIT, "cache bound");
+            }
+            Settings.prefs(c).edit().putBoolean("male", true).commit();
+            short[] other = SpeechEngine.speak(c, "Лена", new Settings(c));
+            check(!Arrays.equals(one, other), "different speakers");
+            verifyVoice(c, "aleksandr", other);
+            Settings.prefs(c).edit().putInt("speed", 140).commit();
+            short[] fast = SpeechEngine.speak(c, "Лена", new Settings(c));
+            check(fast.length < other.length, "speed");
+            Settings.prefs(c).edit().putInt("pitch", 120).commit();
+            check(!Arrays.equals(fast, SpeechEngine.speak(c, "Лена", new Settings(c))), "pitch");
+            Settings.prefs(c).edit().clear().commit();
+            check(Playback.to16k(one).length == one.length * 2 / 3, "resampling");
+            report.putString("results", checks + " passed, name " + one.length + " samples, number " +
+                    longNumber.length / 24 + " ms");
+            finish(Activity.RESULT_OK, report);
+        } catch (Throwable problem) {
+            report.putString("failure", android.util.Log.getStackTraceString(problem));
+            finish(Activity.RESULT_CANCELED, report);
+        }
+    }
+
+    private void verifyVoice(Context c, String name, short[] samples) throws Exception {
+        int peak = 0;
+        for (short n : samples) peak = Math.max(peak, Math.abs((int)n));
+        check(peak > 1000 && samples.length > 2000, name);
+        ByteBuffer b = ByteBuffer.allocate(samples.length * 2).order(ByteOrder.LITTLE_ENDIAN);
+        b.asShortBuffer().put(samples);
+        try (FileOutputStream stream = new FileOutputStream(new File(c.getCacheDir(), name + ".pcm"))) {
+            stream.write(b.array());
+        }
+    }
+}
