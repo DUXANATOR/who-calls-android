@@ -43,7 +43,7 @@ abstract class Ui extends Activity {
         getWindow().setDecorFitsSystemWindows(false);
         scroll = new ScrollView(this);
         scroll.setBackgroundColor(bg);
-        scroll.setClipToPadding(false);
+        scroll.setClipToPadding(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
             var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()

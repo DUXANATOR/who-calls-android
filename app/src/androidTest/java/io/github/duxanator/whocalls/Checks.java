@@ -25,6 +25,16 @@ public final class Checks extends Instrumentation {
         Bundle report = new Bundle();
         try {
             Context c = getTargetContext();
+            check(Updates.newer("1.10.0","1.9.9"), "numeric versions");
+            check(!Updates.newer("1.1.0","1.1.0"), "no duplicate update");
+            check(!Updates.newer("1.0.0","1.1.0"), "no rollback");
+            check(!Updates.newer("2.0.0-beta","1.1.0"), "no beta");
+            var asset = new org.json.JSONObject().put("name","KtoZvonit.apk").put("size",500)
+                    .put("digest","sha256:" + "a".repeat(64));
+            var metadata = new org.json.JSONObject().put("tag_name","v1.2.0")
+                    .put("assets",new org.json.JSONArray().put(asset));
+            check(Updates.parse(metadata,"1.1.0").version().equals("1.2.0"),"release asset");
+            check(Updates.parse(metadata.put("prerelease",true),"1.1.0")==null,"skip preview");
             check(!Routes.supported(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), "speaker");
             check(!Routes.supported(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE), "earpiece");
             check(!Routes.supported(AudioDeviceInfo.TYPE_BLE_SPEAKER), "LE speaker");

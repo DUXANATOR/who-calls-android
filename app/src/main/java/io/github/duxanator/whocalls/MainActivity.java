@@ -34,6 +34,12 @@ import static android.view.ViewGroup.LayoutParams.*;
 import static io.github.duxanator.whocalls.Glyph.Shape;
 
 public final class MainActivity extends Ui {
+    private final Updates updates = new Updates(this);
+
+    @Override protected void onStart() {
+        super.onStart();
+        updates.start();
+    }
     private enum Page { HOME, ACCESS, DEVICES, UNKNOWN, VOICE, TEST, DIAG }
     private final ArrayDeque<Page> history = new ArrayDeque<>();
     private Page page = Page.HOME;
@@ -110,6 +116,7 @@ public final class MainActivity extends Ui {
     }
 
     @Override protected void onStop() {
+        updates.stop();
         Announcements.stopPreview();
         super.onStop();
     }
@@ -380,6 +387,7 @@ public final class MainActivity extends Ui {
 
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        if (code == Updates.PERMISSION) updates.afterPermission();
         if (code==20 && result==RESULT_OK && data!=null && data.getData()!=null &&
                 ContactsContract.AUTHORITY.equals(data.getData().getAuthority())) {
             try (Cursor cursor = getContentResolver().query(data.getData(),
@@ -437,7 +445,7 @@ public final class MainActivity extends Ui {
             note("Если Android запретил доступ к журналу, можно выбрать определитель. Он заменит текущий антиспам и не получит скрытые номера.",12);
         }
         row(group(16),Shape.SETTINGS,"Настройки приложения","Если Android больше не спрашивает",this::appInfo);
-        note("Контакты и речь обрабатываются на телефоне. Доступа в интернет у приложения нет.",14);
+        note("Контакты и речь остаются на телефоне. Интернет нужен только для обновлений с GitHub.",14);
     }
 
     private void permission(LinearLayout group, Shape shape,String title,String hint,String permission) {
@@ -552,7 +560,9 @@ public final class MainActivity extends Ui {
             redraw(false);
         });
         note("Здесь остаются только время и результат. В журнале нет имён и номеров.",12);
-        row(group(18),Shape.INFO,"Кто звонит?  ·  1.0.0","RHVoice  ·  Лицензии",this::credits);
+        LinearLayout app = group(18);
+        row(app,Shape.REPEAT,"Проверить обновления","Установлена версия " + BuildConfig.VERSION_NAME,updates::manual);
+        row(app,Shape.INFO,"Кто звонит?","RHVoice  ·  Лицензии",this::credits);
     }
 
     private void updateCacheText() {
