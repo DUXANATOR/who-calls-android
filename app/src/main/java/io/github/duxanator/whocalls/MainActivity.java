@@ -498,13 +498,23 @@ public final class MainActivity extends Ui {
         try { startActivity(new Intent(screen)); } catch (RuntimeException e) { appInfo(); }
     }
 
+    private String backgroundState() {
+        try {
+            if (getSystemService(android.app.ActivityManager.class).isBackgroundRestricted())
+                return "Ограничена системой";
+            if (getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))
+                return "Без оптимизации батареи";
+            return "Обычная оптимизация Android";
+        } catch (IllegalArgumentException | SecurityException unavailable) {
+            // The uid-to-package mapping can disappear during replacement or uninstallation.
+            return "Проверьте ограничения в настройках телефона";
+        }
+    }
+
     private void diagnostics() {
         heading("Диагностика",this::back,null);
         var state = Diagnostics.state(this);
         var routes = Routes.available(this,s.device);
-        var power = getSystemService(PowerManager.class);
-        boolean unrestricted = power.isIgnoringBatteryOptimizations(getPackageName());
-        boolean restricted = getSystemService(android.app.ActivityManager.class).isBackgroundRestricted();
         long last = state.getLong("lastRing",0);
         section("Работа в фоне");
         LinearLayout status = group(10);
@@ -513,8 +523,7 @@ public final class MainActivity extends Ui {
                 routes.get(0).name() + " · " + routes.get(0).kind(),() -> go(Page.DEVICES));
         row(status,Shape.PHONE,"Последний входящий",last == 0 ? "Звонков пока не было" :
                 new java.text.SimpleDateFormat("dd.MM.yyyy, HH:mm:ss",Locale.ROOT).format(new java.util.Date(last)),null);
-        row(status,Shape.PULSE,"Фоновая работа",restricted ? "Ограничена системой" :
-                unrestricted ? "Без оптимизации батареи" : "Обычная оптимизация Android",this::appInfo);
+        row(status,Shape.PULSE,"Фоновая работа",backgroundState(),this::appInfo);
         note("Если звонок с погашенным экраном не попал в журнал, в настройках батареи ColorOS разрешите фоновую работу и автозапуск.",12);
         section("Готовые имена");
         LinearLayout cache = group(10);
