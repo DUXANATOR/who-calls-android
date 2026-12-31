@@ -46,7 +46,7 @@ Java_io_github_duxanator_whocalls_SpeechEngine_open(JNIEnv* env, jclass, jstring
 
 extern "C" JNIEXPORT jshortArray JNICALL
 Java_io_github_duxanator_whocalls_SpeechEngine_render(JNIEnv* env, jclass, jbyteArray text,
-                                                     jboolean man, jint speed, jint pitch) {
+                                                     jint speed, jint pitch) {
     if (!engine) return nullptr;
     const int size = env->GetArrayLength(text);
     if (size <= 0 || size > 4096) return nullptr;
@@ -54,7 +54,7 @@ Java_io_github_duxanator_whocalls_SpeechEngine_render(JNIEnv* env, jclass, jbyte
     env->GetByteArrayRegion(text, 0, size, reinterpret_cast<jbyte*>(utf8.data()));
     if (env->ExceptionCheck()) return nullptr;
     RHVoice_synth_params params{};
-    params.voice_profile = man ? "Aleksandr" : "Elena";
+    params.voice_profile = "Elena";
     params.relative_rate = speed / 100.0;
     params.relative_pitch = pitch / 100.0;
     params.relative_volume = 1.0;

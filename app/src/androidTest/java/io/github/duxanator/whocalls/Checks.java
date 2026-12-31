@@ -77,13 +77,10 @@ public final class Checks extends Instrumentation {
                 check(Arrays.equals(NameAudio.load(c, "Лена", s), decoded), "cache hit");
                 check(NameAudio.size(c) <= NameAudio.LIMIT, "cache bound");
             }
-            Settings.prefs(c).edit().putBoolean("male", true).commit();
-            short[] other = SpeechEngine.speak(c, "Лена", new Settings(c));
-            check(!Arrays.equals(one, other), "different speakers");
-            verifyVoice(c, "aleksandr", other);
+
             Settings.prefs(c).edit().putInt("speed", 140).commit();
             short[] fast = SpeechEngine.speak(c, "Лена", new Settings(c));
-            check(fast.length < other.length, "speed");
+            check(fast.length < one.length, "speed");
             Settings.prefs(c).edit().putInt("pitch", 120).commit();
             check(!Arrays.equals(fast, SpeechEngine.speak(c, "Лена", new Settings(c))), "pitch");
             Settings.prefs(c).edit().clear().commit();

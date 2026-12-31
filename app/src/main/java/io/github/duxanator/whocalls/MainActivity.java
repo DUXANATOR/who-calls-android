@@ -36,9 +36,27 @@ import static io.github.duxanator.whocalls.Glyph.Shape;
 public final class MainActivity extends Ui {
     private final Updates updates = new Updates(this);
 
+    private android.app.AlertDialog news;
+
     @Override protected void onStart() {
         super.onStart();
-        updates.start();
+        if (news != null && news.isShowing()) return;
+        var prefs = Settings.prefs(this);
+        if (prefs.getInt("newsVersion", 0) < BuildConfig.VERSION_CODE) {
+            var changes = new android.widget.TextView(this);
+            changes.setTextSize(21);
+            int pad = (int)(24 * getResources().getDisplayMetrics().density);
+            changes.setPadding(pad,pad,pad,pad);
+            changes.setText("Теперь имена читает один русский голос. Если на телефоне есть русский голос Google для работы без интернета, приложение выберет его автоматически.\n\nЧтобы услышать пример, откройте «Голос и громкость» и нажмите «Послушать голос».\n\nПосле обновлений здесь можно будет прочитать, что изменилось.");
+            var scroll = new android.widget.ScrollView(this);
+            scroll.addView(changes);
+            news = new android.app.AlertDialog.Builder(this).setTitle("Что нового · " + BuildConfig.VERSION_NAME)
+                    .setView(scroll).setCancelable(false)
+                    .setPositiveButton("Понятно", (dialog, which) -> {
+                        prefs.edit().putInt("newsVersion", BuildConfig.VERSION_CODE).apply();
+                        if (resumed) updates.start();
+                    }).show();
+        } else updates.start();
     }
     private enum Page { HOME, ACCESS, DEVICES, UNKNOWN, VOICE, TEST, DIAG }
     private final ArrayDeque<Page> history = new ArrayDeque<>();
@@ -78,11 +96,7 @@ public final class MainActivity extends Ui {
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
         }
-        var app = getApplicationContext();
-        new Thread(() -> {
-            try { SpeechEngine.prepare(app); }
-            catch (IOException e) { Diagnostics.log(app, "Ошибка подготовки русских голосов"); }
-        }, "voice-init").start();
+
     }
 
     @Override protected void onSaveInstanceState(Bundle bundle) {
@@ -277,9 +291,7 @@ public final class MainActivity extends Ui {
     private void voice() {
         heading("Голос и громкость",this::back,null);
         section("Русский голос");
-        LinearLayout voices = group(10);
-        row(voices,Shape.VOICE,"Елена",null,() -> voice(false),choice(!s.male));
-        row(voices,Shape.VOICE,"Александр",null,() -> voice(true),choice(s.male));
+        note("Сначала используем русский голос Google без интернета. Если он недоступен, пробуем голос телефона, затем Елену.",14);
         LinearLayout controls = group(18);
         slider(controls,"Громкость","volume",s.volume,0,100);
         slider(controls,"Скорость","speed",s.speed,70,145);
@@ -293,13 +305,6 @@ public final class MainActivity extends Ui {
         });
     }
 
-    private void voice(boolean male) {
-        if (male == s.male) return;
-        stopTest();
-        Settings.prefs(this).edit().putBoolean("male",male).apply();
-        NameJob.schedule(this,true);
-        redraw(false);
-    }
 
     private void slider(LinearLayout host,String title,String key,int initial,int min,int max) {
         if (host.getChildCount() != 0) divider(host,16);
@@ -445,7 +450,7 @@ public final class MainActivity extends Ui {
             note("Если Android запретил доступ к журналу, можно выбрать определитель. Он заменит текущий антиспам и не получит скрытые номера.",12);
         }
         row(group(16),Shape.SETTINGS,"Настройки приложения","Если Android больше не спрашивает",this::appInfo);
-        note("Контакты и речь остаются на телефоне. Интернет нужен только для обновлений с GitHub.",14);
+        note("Имена читает синтезатор речи на телефоне. Интернет нужен только для обновлений с GitHub.",14);
     }
 
     private void permission(LinearLayout group, Shape shape,String title,String hint,String permission) {
@@ -592,7 +597,7 @@ public final class MainActivity extends Ui {
             while ((n = input.read(buf)) != -1) bytes.write(buf,0,n);
             String license = bytes.toString("UTF-8");
             new AlertDialog.Builder(this).setTitle("О приложении")
-                    .setMessage("Кто звонит?  ·  DUXANATOR\nРусская речь — RHVoice, Ольга Яковлева и участники проекта. Голоса Елена и Александр.\n\nИсходный код и лицензии\ngithub.com/DUXANATOR/who-calls-android\n\n" + license)
+                    .setMessage("Кто звонит?  ·  DUXANATOR\nРусская речь — RHVoice, Ольга Яковлева и участники проекта. Запасной голос Елена.\n\nИсходный код и лицензии\ngithub.com/DUXANATOR/who-calls-android\n\n" + license)
                     .setPositiveButton("Закрыть",null).show();
         } catch (IOException e) { message("Лицензии доступны в репозитории"); }
     }

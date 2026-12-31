@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 final class Settings {
-    final boolean enabled, male, repeat;
+    final boolean enabled, repeat;
     final int delay, volume, speed, pitch;
     final CallerText.Mode mode;
     final String device, deviceName;
@@ -17,7 +17,6 @@ final class Settings {
         SharedPreferences p = prefs(context);
         enabled = p.getBoolean("enabled", true);
         repeat = p.getBoolean("repeat", false);
-        male = p.getBoolean("male", false);
         delay = bounded(p, "delay", 0, 0, 5);
         volume = bounded(p, "volume", 85, 0, 100);
         speed = bounded(p, "speed", 100, 70, 145);
@@ -31,6 +30,6 @@ final class Settings {
         return Math.max(min, Math.min(max, p.getInt(key, fallback)));
     }
 
-    String voiceKey() { return (male ? "A" : "E") + "-" + speed + "-" + pitch; }
-    String voiceName() { return male ? "Александр" : "Елена"; }
+    String voiceKey() { return "tts3-" + speed + "-" + pitch; }
+    String voiceName() { return "Русский"; }
 }

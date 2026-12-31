@@ -14,7 +14,7 @@ final class SpeechEngine {
     static final int RATE = 24000;
     private static volatile boolean ready;
     private static native boolean open(String directory);
-    private static native short[] render(byte[] text, boolean male, int speed, int pitch);
+    private static native short[] render(byte[] text,  int speed, int pitch);
 
     static synchronized void prepare(Context c) throws IOException {
         if (ready) return;
@@ -49,9 +49,11 @@ final class SpeechEngine {
 
     static synchronized short[] speak(Context c, String text, Settings voice) throws IOException {
         if (text.isEmpty()) throw new IOException("Empty phrase");
+        short[] local = LocalSpeech.render(c, text, voice);
+        if (local != null) return local;
         prepare(c);
         // Keep contact text as plain UTF-8. Never hand it to the SSML parser.
-        short[] samples = render(text.getBytes(StandardCharsets.UTF_8), voice.male, voice.speed, voice.pitch);
+        short[] samples = render(text.getBytes(StandardCharsets.UTF_8), voice.speed, voice.pitch);
         if (samples == null || samples.length == 0) throw new IOException("Synthesis failed");
         return samples;
     }

@@ -15,7 +15,6 @@ REVISIONS = {
     'RHVoice': '6929324d2f0486dc889aebe4e0a630d9ea30b143',
     'Russian': '3483d43d9365a668789712f0842ae726d9a2c0c5',
     'elena-rus': '111ea945b03a995b4029c760c996bd35535dfca0',
-    'aleksandr-rus': '33c35a2a96dfd000b8ce69a4cc8adc125627e0bd',
 }
 SOURCE_DIRS = ('core', 'include', 'hts_engine', 'third-party/utf8', 'third-party/rapidxml', 'lib')
 
@@ -50,7 +49,7 @@ def prepare():
         notices = b'\n\n'.join([
             b'WhoCalls - GPL version 3\nhttps://github.com/DUXANATOR/who-calls-android',
             b'RHVoice 1.18.5 - Olga Yakovleva and contributors\nhttps://github.com/RHVoice/RHVoice'
-            b'\nRussian language, Elena and Aleksandr (24 kHz)',
+            b'\nRussian language, Elena (24 kHz)',
             lines('src/hts_engine/HTS_engine.c', 62),
             lines('src/third-party/utf8/utf8.h', 25),
             b'RapidXML - Copyright (C) 2006, 2009 Marcin Kalicinski',
@@ -77,8 +76,7 @@ def prepare():
     assets.mkdir(parents=True, exist_ok=True)
     update(assets / 'LICENSE.txt', notices)
     with zipfile.ZipFile(assets / 'speech.zip', 'w') as z:
-        for repo, folder in [('Russian', 'languages/Russian'), ('elena-rus', 'voices/elena'),
-                             ('aleksandr-rus', 'voices/aleksandr')]:
+        for repo, folder in [('Russian', 'languages/Russian'), ('elena-rus', 'voices/elena')]:
             with upstream(repo) as model:
                 for name in sorted(model.namelist()):
                     if name.endswith('/') or name.startswith(('.', '16000/')):
