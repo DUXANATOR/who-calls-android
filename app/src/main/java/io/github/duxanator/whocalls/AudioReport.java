@@ -29,7 +29,8 @@ final class AudioReport {
                 .append(SystemClock.elapsedRealtime() - report.start).append(" мс · ").append(event);
     }
 
-    static void levels(short[] samples) {
+    static void levels(SpeechPcm speech) {
+        short[] samples = speech.samples();
         if (current.get() == null || samples.length == 0) return;
         long energy = 0;
         int peak = 0, clipped = 0;
@@ -39,7 +40,7 @@ final class AudioReport {
             if (value >= 32767) clipped++;
             energy += (long)value * value;
         }
-        add("Речь " + samples.length / 24 + " мс, пик " + peak + "/32768, RMS "
+        add(speech.source().label + ", " + speech.rate() + " Гц, " + speech.durationMs() + " мс, пик " + peak + "/32768, RMS "
                 + Math.round(Math.sqrt((double)energy / samples.length)) + ", перегрузок " + clipped);
     }
 

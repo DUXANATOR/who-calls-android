@@ -107,6 +107,19 @@ public final class NameJob extends JobService {
         if (!voice.enabled || stopped(id)) return;
         Diagnostics.cache(this, "Читаю контакты…");
         Set<String> names = Contacts.names(this);
+        try (LocalSpeech local = names.isEmpty() ? null : LocalSpeech.open(this, voice)) {
+            Settings selected = new Settings(this);
+            if (stopped(id) || voice.speed != selected.speed || voice.pitch != selected.pitch
+                    || !java.util.Objects.equals(voice.synth, selected.synth)) return;
+            if (!names.isEmpty() && local == null && !selected.canCache(SpeechPcm.Source.ELENA)) {
+                Diagnostics.cache(this, "Голос телефона временно недоступен. Попробуйте обновить имена позже.");
+                return;
+            }
+            prepareNames(id, selected, names, local);
+        }
+    }
+
+    private void prepareNames(int id, Settings voice, Set<String> names, LocalSpeech local) {
         Set<File> keep = new HashSet<>();
         for (String name : names) keep.add(NameAudio.file(this, name, voice));
         for (File file : NameAudio.entries(this)) {
@@ -119,8 +132,8 @@ public final class NameJob extends JobService {
             File file = NameAudio.file(this, name, voice);
             if (!file.isFile()) {
                 if (count % 10 == 0) Diagnostics.cache(this, "Подготовлено " + count + " из " + names.size());
-                short[] samples;
-                try { samples = SpeechEngine.speak(this, name, voice); }
+                SpeechPcm samples;
+                try { samples = SpeechEngine.speak(this, name, voice, local); }
                 catch (IOException badName) { continue; }
                 if (stopped(id)) return;
                 NameAudio.store(this, file, samples, voice);
@@ -131,6 +144,8 @@ public final class NameJob extends JobService {
         Diagnostics.cache(this, names.isEmpty() ? "Нет контактов с номером" :
                 "Подготовлено " + count + " из " + names.size() +
                 (count == names.size() ? "" : ". Остальные имена прозвучат при звонке."));
-        Diagnostics.state(this).edit().putString("preparedAllNames", voice.voiceKey()).apply();
+        if (count == names.size()) {
+            Diagnostics.state(this).edit().putString("preparedAllNames", voice.voiceKey()).apply();
+        }
     }
 }

@@ -7,9 +7,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
-/** A bounded, disposable, app-private name cache. No contact rows, numbers or names in filenames. */
+/** Disposable app-private name cache. No contact rows, numbers or names in filenames. */
 final class NameAudio {
-    private static final long MAX_ENTRY = 1_056_000;
+    private static final long MAX_ENTRY = 8_000_012;
     private static final Object LOCK = new Object();
 
     static File folder(Context c) { return new File(c.getCacheDir(), "names"); }
@@ -18,13 +18,13 @@ final class NameAudio {
         return new File(folder(c), Privacy.id(c, "pcm2/" + s.voiceKey() + "/" + name) + ".pcm");
     }
 
-    static short[] load(Context c, String name, Settings s) throws IOException {
+    static SpeechPcm load(Context c, String name, Settings s) throws IOException {
         File file = file(c, name, s);
         synchronized (LOCK) {
             if (file.length() >= 4 && file.length() <= MAX_ENTRY) {
                 try {
                     byte[] data = Files.readAllBytes(file.toPath());
-                    short[] samples = SpeechPcm.decode(data);
+                    SpeechPcm samples = SpeechPcm.decode(data);
                     AudioReport.add("кэш PCM");
                     file.setLastModified(System.currentTimeMillis());
                     return samples;
@@ -33,13 +33,19 @@ final class NameAudio {
                 }
             }
         }
-        short[] samples = SpeechEngine.speak(c, name, s);
-        store(c, file, samples, s);
+        SpeechPcm samples = SpeechEngine.speak(c, name, s);
+        Settings resolved = new Settings(c);
+        if (s.speed == resolved.speed && s.pitch == resolved.pitch
+                && java.util.Objects.equals(s.synth, resolved.synth)) {
+            store(c, file(c, name, resolved), samples, resolved);
+        }
         return samples;
     }
 
-    static boolean store(Context c, File file, short[] samples, Settings s) {
-        byte[] data = SpeechPcm.encode(samples);
+    static boolean store(Context c, File file, SpeechPcm samples, Settings s) {
+        // A temporary TTS failure must not permanently replace a prepared system voice.
+        if (!s.canCache(samples.source())) return false;
+        byte[] data = samples.encode();
         if (data.length > MAX_ENTRY) return false;
         synchronized (LOCK) {
             if (!new Settings(c).voiceKey().equals(s.voiceKey()) || !Access.contacts(c)) return false;

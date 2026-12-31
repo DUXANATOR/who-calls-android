@@ -3,78 +3,43 @@ package io.github.duxanator.whocalls;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/** 24 kHz mono. Keep the cached samples identical to the preview. */
-final class SpeechPcm {
-    static byte[] encode(short[] samples) {
-        ByteBuffer data = ByteBuffer.allocate(samples.length * 2).order(ByteOrder.LITTLE_ENDIAN);
-        data.asShortBuffer().put(samples);
-        return data.array();
+/** Native-rate mono audio. The private cache stores the original samples before any EQ. */
+record SpeechPcm(short[] samples, int rate, Source source) {
+    enum Source {
+        SYSTEM("Системный синтезатор"), GOOGLE("Google TTS"), ELENA("Встроенная Елена");
+        final String label;
+        Source(String label) { this.label = label; }
     }
 
-    static short[] decode(byte[] data) {
-        if (data.length == 0 || data.length % 2 != 0) throw new IllegalArgumentException();
-        short[] samples = new short[data.length / 2];
-        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
-        return samples;
+    private static final int MAGIC = 0x314d4350;
+    private static final int HEADER = 12;
+
+    SpeechPcm {
+        if (rate < 8000 || rate > 96000 || samples.length == 0) throw new IllegalArgumentException();
     }
 
-    // Windowed sinc, two fractional phases for 3:2 conversion. Suppress frequencies
-    // above the new Nyquist limit before reducing the sample rate.
-    private static double[] kernel(double phase) {
-        double[] taps = new double[40];
-        double sum = 0;
-        for (int i = 0; i < taps.length; i++) {
-            double x = i - 19 - phase;
-            double angle = Math.PI * x / 20;
-            double window = 0.42 + 0.5 * Math.cos(angle) + 0.08 * Math.cos(2 * angle);
-            taps[i] = window * (x == 0 ? 0.58 : Math.sin(0.58 * Math.PI * x) / (Math.PI * x));
-            sum += taps[i];
-        }
-        for (int i = 0; i < taps.length; i++) taps[i] /= sum;
-        return taps;
+    byte[] encode() {
+        ByteBuffer b = ByteBuffer.allocate(HEADER + samples.length * 2).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(MAGIC).putInt(rate).putInt(source.ordinal());
+        b.asShortBuffer().put(samples);
+        return b.array();
     }
 
-    private static final double[][] FILTER = {kernel(0), kernel(0.5)};
-
-    static short[] to16k(short[] source) {
-        short[] output = new short[source.length * 2 / 3];
-        for (int i = 0; i < output.length; i++) {
-            double[] taps = FILTER[i % 2];
-            int start = i * 3 / 2 - 19;
-            double value = 0;
-            for (int k = 0; k < taps.length; k++) {
-                int index = Math.max(0, Math.min(source.length - 1, start + k));
-                value += source[index] * taps[k];
-            }
-            output[i] = clamp(value);
-        }
-        return output;
+    static SpeechPcm decode(byte[] data) {
+        if (data.length <= HEADER || data.length % 2 != 0) throw new IllegalArgumentException();
+        ByteBuffer b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        if (b.getInt() != MAGIC) throw new IllegalArgumentException();
+        int rate = b.getInt();
+        int source = b.getInt();
+        if (source < 0 || source >= Source.values().length) throw new IllegalArgumentException();
+        short[] samples = new short[b.remaining() / 2];
+        b.asShortBuffer().get(samples);
+        return new SpeechPcm(samples, rate, Source.values()[source]);
     }
 
-    private static short clamp(double value) {
-        return (short)Math.max(-32768, Math.min(32767, Math.round(value)));
-    }
+    int durationMs() { return (int)(samples.length * 1000L / rate); }
 
-    // Reduce low-frequency rumble and gently lift consonants. Keep headroom
-    // for the Bluetooth encoder. Do not amplify silence between words.
-    static short[] clear(short[] source) {
-        short[] result = new short[source.length];
-        double bass = 0, low = 0, peak = 1;
-        double[] speech = new double[source.length];
-        for (int i = 0; i < source.length; i++) {
-            bass += 0.035 * (source[i] - bass);
-            double high = source[i] - bass;
-            low += 0.32 * (high - low);
-            speech[i] = high + 0.55 * (high - low);
-            peak = Math.max(peak, Math.abs(speech[i]));
-        }
-        double gain = Math.min(3, 30000 / peak);
-        for (int i = 0; i < result.length; i++) {
-            double sample = speech[i] * gain;
-            double magnitude = Math.abs(sample);
-            if (magnitude > 12000) magnitude = 12000 + (magnitude - 12000) * 0.70;
-            result[i] = clamp(Math.copySign(magnitude, sample));
-        }
-        return result;
+    SpeechPcm forStreet() {
+        return new SpeechPcm(StreetSpeech.process(samples, rate), rate, source);
     }
 }

@@ -14,7 +14,7 @@ final class SpeechEngine {
     static final int RATE = 24000;
     private static volatile boolean ready;
     private static native boolean open(String directory);
-    private static native short[] render(byte[] text,  int speed, int pitch);
+    private static native short[] render(byte[] text, int speed, int pitch);
 
     static synchronized void prepare(Context c) throws IOException {
         if (ready) return;
@@ -47,15 +47,27 @@ final class SpeechEngine {
         }
     }
 
-    static synchronized short[] speak(Context c, String text, Settings voice) throws IOException {
+    static SpeechPcm speak(Context c, String text, Settings voice) throws IOException {
+        try (LocalSpeech local = LocalSpeech.open(c, voice)) {
+            return speak(c, text, voice, local);
+        }
+    }
+
+    static SpeechPcm speak(Context c, String text, Settings voice, LocalSpeech local) throws IOException {
         if (text.isEmpty()) throw new IOException("Empty phrase");
-        short[] local = LocalSpeech.render(c, text, voice);
-        if (local != null) return local;
-        AudioReport.add("Встроенная Елена, 24000 Гц");
+        if (local != null) {
+            SpeechPcm result = local.tryRender(c, text, voice);
+            if (result != null) return result;
+        }
+        if (Thread.currentThread().isInterrupted()) throw new IOException("Stopped");
+        return embedded(c, text, voice);
+    }
+
+    // Only the native engine shares mutable synthesis state across calls.
+    private static synchronized SpeechPcm embedded(Context c, String text, Settings voice) throws IOException {
         prepare(c);
-        // Keep contact text as plain UTF-8. Never hand it to the SSML parser.
         short[] samples = render(text.getBytes(StandardCharsets.UTF_8), voice.speed, voice.pitch);
         if (samples == null || samples.length == 0) throw new IOException("Synthesis failed");
-        return samples;
+        return new SpeechPcm(samples, RATE, SpeechPcm.Source.ELENA);
     }
 }

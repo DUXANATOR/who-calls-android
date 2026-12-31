@@ -76,6 +76,8 @@ final class Routes {
 
     static boolean matches(Context c, Endpoint target, AudioDeviceInfo actual) {
         if (actual == null || !actual.isSink() || !supported(actual.getType())) return false;
+        // A2DP and SCO can expose the same Bluetooth address with different audio paths.
+        if (target.device().getType() != actual.getType()) return false;
         if (target.device().getId() == actual.getId()) return true;
         return !target.key().isEmpty() && target.key().equals(describe(c, actual).key());
     }

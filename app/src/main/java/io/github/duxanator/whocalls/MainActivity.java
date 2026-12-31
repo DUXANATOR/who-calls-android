@@ -47,7 +47,7 @@ public final class MainActivity extends Ui {
             changes.setTextSize(21);
             int pad = (int)(24 * getResources().getDisplayMetrics().density);
             changes.setPadding(pad,pad,pad,pad);
-            changes.setText("Теперь приложение может заранее подготовить все имена из контактов с номерами телефонов. Ограничение в 12 МБ снято.\n\nПропущенные имена подготовятся автоматически. Уже готовые записи сохранятся.\n\nСколько места занимают имена, можно посмотреть в разделе «Диагностика».");
+            changes.setText("В разделе «Голос и громкость» появился режим «На улице». Он приглушает бас и выделяет согласные. Выключите его, чтобы услышать исходный голос телефона.\n\nНажмите «Послушать голос» и сравните оба варианта на одной громкости.\n\nПриложение заново подготовит имена в исходном качестве.");
             var scroll = new android.widget.ScrollView(this);
             scroll.addView(changes);
             news = new android.app.AlertDialog.Builder(this).setTitle("Что нового · " + BuildConfig.VERSION_NAME)
@@ -294,14 +294,14 @@ public final class MainActivity extends Ui {
         heading("Голос и громкость",this::back,null);
         row(group(12),Shape.SLIDERS,"Аудиопоток",s.stream.label,this::chooseStream);
         add(body,button(playing ? "Остановить" : "Послушать голос",playing ? Shape.STOP : Shape.PLAY,
-                false,() -> preview("Лена",null,false)),12);
+                false,() -> preview("Лена. Саша. Виктор.",null,false)),12);
         note("Боковыми кнопками регулируйте громкость выбранного потока. Нажмите «Послушать голос» для проверки.",13);
-        var clarity = toggle("Чёткая речь",s.clarity,false,on -> {
+        var clarity = toggle("На улице",s.clarity,false,on -> {
             stopTest();
             Settings.prefs(this).edit().putBoolean("clarity",on).apply();
             redraw(false);
         });
-        row(group(12),Shape.VOICE,"Чёткая речь","Подчеркнуть согласные и смягчить громкие пики",clarity::toggle,clarity);
+        row(group(12),Shape.VOICE,"На улице","Выделить согласные. Выключите для исходного звучания.",clarity::toggle,clarity);
         row(group(10),Shape.PULSE,"Отчёт о звуке","Открыть диагностику",() -> go(Page.DIAG));
         section("Русский голос");
         note("Используем русский голос телефона без интернета. Если он недоступен, пробуем Google, затем Елену.",14);
@@ -449,7 +449,8 @@ public final class MainActivity extends Ui {
             if (id!=previewId || isFinishing() || isDestroyed()) return;
             playing=false;
             redraw(false);
-            if (!result.startsWith("Отправлено")) message(result);
+            if (result.startsWith("Отправлено")) NameJob.schedule(this,false);
+            else message(result);
         });
     }
 

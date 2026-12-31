@@ -29,10 +29,26 @@ final class Playback {
 
     private boolean live() { return SystemClock.elapsedRealtime() < deadline && active.getAsBoolean(); }
 
-    String play(short[] pcm) {
+    String play(SpeechPcm pcm) {
         if (settings.volume == 0) return "Громкость речи равна нулю";
         List<Routes.Endpoint> targets = Routes.available(context, settings.device);
         if (targets.isEmpty()) return Routes.missing(settings);
+        int originalPriority = android.os.Process.getThreadPriority(android.os.Process.myTid());
+        boolean boosted = false;
+        try {
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
+                boosted = true;
+            } catch (SecurityException ignored) {
+                AudioReport.add("Обычный приоритет воспроизведения");
+            }
+            return playOnHeadset(pcm, targets);
+        } finally {
+            if (boosted) android.os.Process.setThreadPriority(originalPriority);
+        }
+    }
+
+    private String playOnHeadset(SpeechPcm pcm, List<Routes.Endpoint> targets) {
         boolean call = settings.stream == SpeechStream.CALL;
         targets.sort(java.util.Comparator.comparingInt(e -> {
             if (e.wired()) return 1;
@@ -66,12 +82,15 @@ final class Playback {
         return Routes.matches(context, target, track.getRoutedDevice());
     }
 
-    private String attempt(Routes.Endpoint target, short[] original) {
+    private String attempt(Routes.Endpoint target, SpeechPcm original) {
         boolean sco = target.voice();
         AudioReport.add("Пробуем " + target.kind() + ", тип " + target.device().getType());
-        int hz = sco ? 16000 : SpeechEngine.RATE;
+        int hz = original.rate();
         int minimum = AudioTrack.getMinBufferSize(hz, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        if (minimum <= 0) return null;
+        if (minimum <= 0) {
+            AudioReport.add("Android отклонил частоту " + hz + " Гц");
+            return null;
+        }
         // PCM16 mono: allow 150 ms of queued output to absorb scheduler jitter.
         int buffer = Math.max(minimum, hz * 2 * 150 / 1000);
         boolean requested = false;
@@ -129,9 +148,13 @@ final class Playback {
                 SystemClock.sleep(12);
             }
             if (!live()) return stopped();
-            short[] pcm = sco ? to16k(original) : original;
+            short[] pcm = original.samples();
             var route = track.getRoutedDevice();
             AudioReport.add("Маршрут подтверждён, тип " + (route == null ? -1 : route.getType()));
+            if (link != null) {
+                Boolean connected = link.audioConnected(target.key());
+                AudioReport.add(connected == null ? "HFP: статус недоступен" : "HFP: звук " + connected);
+            }
             int before = track.getUnderrunCount();
             int firstFrame = frames;
             // Keep the link open for the final consonants still queued by Bluetooth.
@@ -146,8 +169,10 @@ final class Playback {
                     if (!routed(track, target) ||
                             (link != null && Boolean.FALSE.equals(link.audioConnected(target.key()))))
                         return "Гарнитура отключилась или сменилась";
-                    if (position < speechFrames && firstUnderrun < 0 && track.getUnderrunCount() > before)
-                        firstUnderrun = Math.max(0, track.getPlaybackHeadPosition() - firstFrame) * 1000 / hz;
+                    if (firstUnderrun < 0 && track.getUnderrunCount() > before) {
+                        int played = track.getPlaybackHeadPosition() - firstFrame;
+                        if (played >= 0 && played < speechFrames) firstUnderrun = (int)(played * 1000L / hz);
+                    }
                     if (position < pcm.length) {
                         int n = track.write(pcm, position, Math.min(hz / 40, pcm.length - position),
                                 AudioTrack.WRITE_NON_BLOCKING);
@@ -159,7 +184,7 @@ final class Playback {
                     }
                     SystemClock.sleep(10);
                 }
-                return settings.stream.label + " · " + target.kind();
+                return "Отправлено · " + settings.stream.label + " · " + target.kind();
             } finally {
                 if (firstUnderrun >= 0) AudioReport.add("Первый разрыв буфера на " + firstUnderrun + " мс");
                 int played = Math.max(0, track.getPlaybackHeadPosition() - firstFrame);
@@ -168,8 +193,8 @@ final class Playback {
                     AudioReport.add("При прерывании тип " + (last == null ? -1 : last.getType())
                             + ", время вышло " + (SystemClock.elapsedRealtime() >= deadline));
                 }
-                AudioReport.add("Трек проиграл " + Math.min(played, speechFrames) * 1000 / hz
-                        + " из " + speechFrames * 1000 / hz + " мс, опустошений буфера с учётом паузы "
+                AudioReport.add("Трек проиграл " + Math.min(played, speechFrames) * 1000L / hz
+                        + " из " + speechFrames * 1000L / hz + " мс, опустошений буфера с учётом паузы "
                         + (track.getUnderrunCount() - before));
             }
         } finally {
@@ -184,9 +209,5 @@ final class Playback {
                 catch (RuntimeException ignored) {}
             }
         }
-    }
-
-    static short[] to16k(short[] src) {
-        return SpeechPcm.to16k(src);
     }
 }

@@ -9,7 +9,8 @@ final class Settings {
     final boolean clarity;
     final SpeechStream stream;
     final CallerText.Mode mode;
-    final String device, deviceName;
+    final String device, deviceName, synth;
+    private final String offlineVoice;
 
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences("settings", Context.MODE_PRIVATE);
@@ -17,6 +18,11 @@ final class Settings {
 
     Settings(Context context) {
         SharedPreferences p = prefs(context);
+        synth = android.provider.Settings.Secure.getString(context.getContentResolver(),
+                android.provider.Settings.Secure.TTS_DEFAULT_SYNTH);
+        var state = Diagnostics.state(context);
+        offlineVoice = java.util.Objects.equals(synth, state.getString("voiceOwner", null))
+                ? state.getString("offlineVoice", "") : "";
         enabled = p.getBoolean("enabled", true);
         repeat = p.getBoolean("repeat", false);
         delay = bounded(p, "delay", 0, 0, 5);
@@ -34,6 +40,16 @@ final class Settings {
         return Math.max(min, Math.min(max, p.getInt(key, fallback)));
     }
 
-    String voiceKey() { return "pcm5-" + speed + "-" + pitch; }
+    boolean canCache(SpeechPcm.Source source) {
+        return switch (source) {
+            case ELENA -> offlineVoice.isEmpty();
+            case GOOGLE -> offlineVoice.startsWith(LocalSpeech.GOOGLE + "/");
+            case SYSTEM -> !offlineVoice.isEmpty() && !offlineVoice.startsWith(LocalSpeech.GOOGLE + "/");
+        };
+    }
+
+    String voiceKey() {
+        return "native1/" + synth + "/" + offlineVoice + "/" + speed + "/" + pitch;
+    }
     String voiceName() { return "Русский"; }
 }

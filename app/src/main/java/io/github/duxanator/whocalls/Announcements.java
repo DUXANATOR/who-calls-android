@@ -99,7 +99,7 @@ final class Announcements {
         try {
             Settings s = new Settings(c);
             AudioReport.add(s.stream.label + ", громкость " + s.volume + "%, скорость " + s.speed
-                    + "%, высота " + s.pitch + "%, задержка " + s.delay + " с, чёткость " + (s.clarity ? "вкл" : "выкл"));
+                    + "%, высота " + s.pitch + "%, задержка " + s.delay + " с, улица " + (s.clarity ? "вкл" : "выкл"));
             if (!test && !s.enabled) return "Озвучивание выключено";
             if (!active.getAsBoolean()) return "Звонок уже завершён";
             if (!test && !Access.contacts(c)) return "Нет доступа к контактам";
@@ -122,10 +122,10 @@ final class Announcements {
                 }
             }
             if (s.volume == 0) return "Громкость речи равна нулю";
-            short[] samples = known && !test ? NameAudio.load(c, text, s) : SpeechEngine.speak(c, text, s);
+            SpeechPcm samples = known && !test ? NameAudio.load(c, text, s) : SpeechEngine.speak(c, text, s);
             AudioReport.levels(samples);
             if (s.clarity) {
-                samples = SpeechPcm.clear(samples);
+                samples = samples.forStreet();
                 AudioReport.add("После обработки");
                 AudioReport.levels(samples);
             }
