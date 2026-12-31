@@ -47,7 +47,7 @@ public final class MainActivity extends Ui {
             changes.setTextSize(21);
             int pad = (int)(24 * getResources().getDisplayMetrics().density);
             changes.setPadding(pad,pad,pad,pad);
-            changes.setText("Теперь имена сохраняются без потери качества. Включена «Чёткая речь». В разделе «Голос и громкость» можно сравнить звучание с ней и без неё.\n\nЕсли имя слышно плохо, откройте «Диагностика» и нажмите «Создать Issue на GitHub». Проверьте текст и подтвердите отправку.");
+            changes.setText("Теперь приложение может заранее подготовить все имена из контактов с номерами телефонов. Ограничение в 12 МБ снято.\n\nПропущенные имена подготовятся автоматически. Уже готовые записи сохранятся.\n\nСколько места занимают имена, можно посмотреть в разделе «Диагностика».");
             var scroll = new android.widget.ScrollView(this);
             scroll.addView(changes);
             news = new android.app.AlertDialog.Builder(this).setTitle("Что нового · " + BuildConfig.VERSION_NAME)
@@ -607,7 +607,7 @@ public final class MainActivity extends Ui {
         debugCache = add(cache,text("",15,muted,470),0);
         debugCache.setPadding(dp(16),dp(15),dp(16),dp(15));
         updateCacheText();
-        row(cache,Shape.CACHE,"Обновить имена","До 12 МБ на телефоне",() -> {
+        row(cache,Shape.CACHE,"Обновить имена","Подготовить все имена из контактов",() -> {
             if (!Access.contacts(this)) { go(Page.ACCESS); return; }
             if (!s.enabled) { message("Сначала включите озвучивание"); return; }
             NameJob.schedule(this,true);

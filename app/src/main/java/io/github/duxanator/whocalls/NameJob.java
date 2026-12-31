@@ -29,7 +29,7 @@ public final class NameJob extends JobService {
         c.getSystemService(JobScheduler.class).cancel(BUILD);
         Context app = c.getApplicationContext();
         Diagnostics.cache(app, "Очищаю имена…");
-        Diagnostics.state(app).edit().putString("prepared", new Settings(app).voiceKey()).apply();
+        Diagnostics.state(app).edit().putString("preparedAllNames", new Settings(app).voiceKey()).apply();
         WORK.execute(() -> {
             NameAudio.clear(app);
             Diagnostics.cache(app, "Кэш очищен");
@@ -50,7 +50,7 @@ public final class NameJob extends JobService {
             scheduler.cancel(WATCH);
             if (!Access.contacts(c)) {
                 WORK.execute(() -> NameAudio.clear(c.getApplicationContext()));
-                Diagnostics.state(c).edit().remove("prepared").remove("cache").apply();
+                Diagnostics.state(c).edit().remove("preparedAllNames").remove("cache").apply();
             }
             return;
         }
@@ -58,7 +58,7 @@ public final class NameJob extends JobService {
             watch(scheduler, service);
             force = true; // First opening after reboot: check for contact changes missed while off.
         }
-        if (!force && s.voiceKey().equals(Diagnostics.state(c).getString("prepared", ""))) return;
+        if (!force && s.voiceKey().equals(Diagnostics.state(c).getString("preparedAllNames", ""))) return;
         if (!force && scheduler.getPendingJob(BUILD) != null) return;
         generation.incrementAndGet();
         Diagnostics.cache(c, "Подготовка запланирована");
@@ -113,20 +113,17 @@ public final class NameJob extends JobService {
             if (stopped(id)) return;
             if (!keep.contains(file)) file.delete();
         }
-        long used = NameAudio.beginBatch(this);
         int count = 0;
         for (String name : names) {
             if (stopped(id)) return;
             File file = NameAudio.file(this, name, voice);
             if (!file.isFile()) {
-                if (used >= NameAudio.LIMIT) break;
                 if (count % 10 == 0) Diagnostics.cache(this, "Подготовлено " + count + " из " + names.size());
                 short[] samples;
                 try { samples = SpeechEngine.speak(this, name, voice); }
                 catch (IOException badName) { continue; }
-                if (used + samples.length * 2L > NameAudio.LIMIT) break;
                 if (stopped(id)) return;
-                if (NameAudio.store(this, file, samples, voice, false)) used += file.length();
+                NameAudio.store(this, file, samples, voice);
             }
             if (file.isFile()) count++;
         }
@@ -134,6 +131,6 @@ public final class NameJob extends JobService {
         Diagnostics.cache(this, names.isEmpty() ? "Нет контактов с номером" :
                 "Подготовлено " + count + " из " + names.size() +
                 (count == names.size() ? "" : ". Остальные имена прозвучат при звонке."));
-        Diagnostics.state(this).edit().putString("prepared", voice.voiceKey()).apply();
+        Diagnostics.state(this).edit().putString("preparedAllNames", voice.voiceKey()).apply();
     }
 }

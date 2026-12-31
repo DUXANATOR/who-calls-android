@@ -95,7 +95,19 @@ public final class Checks extends Instrumentation {
             if (Access.contacts(c)) {
                 NameAudio.load(c, "Лена", s);
                 check(Arrays.equals(NameAudio.load(c, "Лена", s), decoded), "cache hit");
-                check(NameAudio.size(c) <= NameAudio.LIMIT, "cache bound");
+                short[] phrase = new short[24000 * 10];
+                File first = NameAudio.file(c, "test-0", s);
+                try {
+                    for (int i = 0; i < 27; i++) {
+                        File entry = NameAudio.file(c, "test-" + i, s);
+                        check(NameAudio.store(c, entry, phrase, s), "prepare beyond 12 MiB");
+                    }
+                    check(NameAudio.size(c) > 12L * 1024 * 1024 && first.isFile(), "keep earlier names");
+                    check(NameAudio.store(c, NameAudio.file(c, "test-27", s), phrase, s)
+                            && first.isFile(), "keep names during call");
+                } finally {
+                    for (int i = 0; i < 28; i++) NameAudio.file(c, "test-" + i, s).delete();
+                }
             }
 
             Settings.prefs(c).edit().putInt("speed", 140).commit();

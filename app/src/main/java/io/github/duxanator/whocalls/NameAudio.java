@@ -6,12 +6,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
-import java.util.Arrays;
-import java.util.Comparator;
 
 /** A bounded, disposable, app-private name cache. No contact rows, numbers or names in filenames. */
 final class NameAudio {
-    static final long LIMIT = 12L * 1024 * 1024;
     private static final long MAX_ENTRY = 1_056_000;
     private static final Object LOCK = new Object();
 
@@ -37,54 +34,27 @@ final class NameAudio {
             }
         }
         short[] samples = SpeechEngine.speak(c, name, s);
-        store(c, file, samples, s, true);
+        store(c, file, samples, s);
         return samples;
     }
 
-    static boolean store(Context c, File file, short[] samples, Settings s, boolean evict) {
+    static boolean store(Context c, File file, short[] samples, Settings s) {
         byte[] data = SpeechPcm.encode(samples);
         if (data.length > MAX_ENTRY) return false;
         synchronized (LOCK) {
             if (!new Settings(c).voiceKey().equals(s.voiceKey()) || !Access.contacts(c)) return false;
             File dir = folder(c);
             if (!dir.exists() && !dir.mkdirs()) return false;
-            if (evict || playbackWrites != accountedWrites) {
-                File[] files = entries(c);
-                long total = data.length;
-                for (File f : files) if (!f.equals(file)) total += f.length();
-                if (total > LIMIT) {
-                    if (!evict) return false;
-                    Arrays.sort(files, Comparator.comparingLong(File::lastModified));
-                    for (File f : files) {
-                        if (f.equals(file)) continue;
-                        long length = f.length();
-                        if (f.delete()) total -= length;
-                        if (total <= LIMIT) break;
-                    }
-                    if (total > LIMIT) return false;
-                }
-            }
             File tmp = new File(dir, ".writing");
             try {
                 Files.write(tmp.toPath(), data);
                 Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
-                if (evict) playbackWrites++;
                 return true;
             } catch (IOException failed) {
                 tmp.delete();
                 return false;
             }
-        }
-    }
-
-    // The background batch keeps its own byte count. If a call writes a new name
-    // during the batch, reconcile before further writes to enforce the same cap.
-    private static long playbackWrites, accountedWrites;
-    static long beginBatch(Context c) {
-        synchronized (LOCK) {
-            accountedWrites = playbackWrites;
-            return size(c);
         }
     }
 
