@@ -47,7 +47,7 @@ public final class MainActivity extends Ui {
             changes.setTextSize(21);
             int pad = (int)(24 * getResources().getDisplayMetrics().density);
             changes.setPadding(pad,pad,pad,pad);
-            changes.setText("Теперь имена читает один русский голос. Если на телефоне есть русский голос Google для работы без интернета, приложение выберет его автоматически.\n\nЧтобы услышать пример, откройте «Голос и громкость» и нажмите «Послушать голос».\n\nПосле обновлений здесь можно будет прочитать, что изменилось.");
+            changes.setText("Теперь имена читает русский голос из настроек телефона. Если он недоступен, приложение подберёт другой голос без интернета.\n\nВ наушниках сначала пробуем канал музыки, чтобы имя было слышно чётче. Если он недоступен, пробуем канал разговоров.\n\nОткройте «Голос и громкость» и нажмите «Послушать голос».");
             var scroll = new android.widget.ScrollView(this);
             scroll.addView(changes);
             news = new android.app.AlertDialog.Builder(this).setTitle("Что нового · " + BuildConfig.VERSION_NAME)
@@ -291,7 +291,7 @@ public final class MainActivity extends Ui {
     private void voice() {
         heading("Голос и громкость",this::back,null);
         section("Русский голос");
-        note("Сначала используем русский голос Google без интернета. Если он недоступен, пробуем голос телефона, затем Елену.",14);
+        note("Используем русский голос телефона без интернета. Если он недоступен, пробуем Google, затем Елену. Для наушников сначала пробуем канал музыки.",14);
         LinearLayout controls = group(18);
         slider(controls,"Громкость","volume",s.volume,0,100);
         slider(controls,"Скорость","speed",s.speed,70,145);

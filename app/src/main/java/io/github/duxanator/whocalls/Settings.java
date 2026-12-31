@@ -30,6 +30,6 @@ final class Settings {
         return Math.max(min, Math.min(max, p.getInt(key, fallback)));
     }
 
-    String voiceKey() { return "tts3-" + speed + "-" + pitch; }
+    String voiceKey() { return "tts4-" + speed + "-" + pitch; }
     String voiceName() { return "Русский"; }
 }

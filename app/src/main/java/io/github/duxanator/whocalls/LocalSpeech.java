@@ -8,17 +8,24 @@ import java.nio.*;
 
 final class LocalSpeech {
     static short[] render(Context context, String text, Settings settings) {
-        for (String engine : new String[]{"com.google.android.tts", null}) {
+        for (String engine : new String[]{null, "com.google.android.tts"}) {
             CompletableFuture<Integer> ready = new CompletableFuture<>();
             TextToSpeech tts = new TextToSpeech(context.getApplicationContext(), ready::complete, engine);
             File file = null;
             try {
                 if (ready.get(1500, TimeUnit.MILLISECONDS) != TextToSpeech.SUCCESS) continue;
+                Voice preferred = tts.getVoice();
+                if (preferred == null || !"ru".equals(preferred.getLocale().getLanguage())) {
+                    tts.setLanguage(java.util.Locale.forLanguageTag("ru-RU"));
+                    preferred = tts.getVoice();
+                }
+                Voice selected = preferred;
                 Voice voice = tts.getVoices().stream()
                         .filter(v -> "ru".equals(v.getLocale().getLanguage()))
                         .filter(v -> !v.isNetworkConnectionRequired())
                         .filter(v -> !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))
-                        .max(java.util.Comparator.comparingInt(Voice::getQuality)
+                        .max(java.util.Comparator.comparing((Voice v) -> v.equals(selected))
+                                .thenComparingInt(Voice::getQuality)
                                 .thenComparing(Voice::getName)).orElse(null);
                 if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS) continue;
                 tts.setSpeechRate(settings.speed / 100f);

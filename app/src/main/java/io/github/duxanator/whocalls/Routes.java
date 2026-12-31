@@ -47,7 +47,7 @@ final class Routes {
             return List.of();
         }
         List<Endpoint> result = new ArrayList<>(items.values());
-        result.sort(Comparator.comparingInt(e -> e.voice() ? 0 : e.wired() ? 1 : 2));
+        result.sort(Comparator.comparingInt(e -> e.voice() ? 2 : e.wired() ? 1 : 0));
         return result;
     }
 
