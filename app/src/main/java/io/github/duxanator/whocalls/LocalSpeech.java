@@ -38,11 +38,18 @@ final class LocalSpeech {
                 });
                 file = File.createTempFile("speech", ".wav", context.getCacheDir());
                 if (tts.synthesizeToFile(text, new android.os.Bundle(), file, "call") == TextToSpeech.SUCCESS
-                        && done.get(3, TimeUnit.SECONDS)) return decode(file);
+                        && done.get(3, TimeUnit.SECONDS)) {
+                    short[] samples = decode(file);
+                    boolean google = "com.google.android.tts".equals(tts.getDefaultEngine());
+                    AudioReport.add(engine == null ? (google ? "Google TTS" : "Системный синтезатор")
+                            : "Запрошен Google");
+                    return samples;
+                }
             } catch (InterruptedException stopped) {
                 Thread.currentThread().interrupt();
                 return null;
             } catch (IOException | ExecutionException | TimeoutException | RuntimeException unavailable) {
+                AudioReport.add("Синтезатор: " + unavailable.getClass().getSimpleName());
                 // Try the next local engine.
             } finally {
                 tts.shutdown();
@@ -60,6 +67,7 @@ final class LocalSpeech {
                 data.getShort(20) != 1 || data.getShort(22) != 1 || data.getShort(34) != 16)
             throw new IOException("Expected mono PCM");
         int rate = data.getInt(24);
+        AudioReport.add("Исходный звук " + rate + " Гц");
         if (rate < 8000 || rate > 96000) throw new IOException("Invalid sample rate");
         data.position(12);
         while (data.remaining() >= 8) {

@@ -51,6 +51,7 @@ final class SpeechEngine {
         if (text.isEmpty()) throw new IOException("Empty phrase");
         short[] local = LocalSpeech.render(c, text, voice);
         if (local != null) return local;
+        AudioReport.add("Встроенная Елена, 24000 Гц");
         prepare(c);
         // Keep contact text as plain UTF-8. Never hand it to the SSML parser.
         short[] samples = render(text.getBytes(StandardCharsets.UTF_8), voice.speed, voice.pitch);

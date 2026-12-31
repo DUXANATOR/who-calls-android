@@ -47,7 +47,7 @@ final class Announcements {
         inPreview = true;
         AUDIO.execute(() -> {
             long now = SystemClock.elapsedRealtime();
-            String result = guarded(app, name, number, hidden, true, now, now + 30_000,
+            String result = report(app, name, number, hidden, true, now, now + 30_000,
                     () -> SEQUENCE.get() == sequence && callState(app) <= TelephonyManager.CALL_STATE_IDLE);
             if (SEQUENCE.get() == sequence) {
                 inPreview = false;
@@ -70,7 +70,8 @@ final class Announcements {
                 }
                 boolean hidden = supplied && (number == null || number.trim().isEmpty() || "-2".equals(number));
                 if (!hidden && (CallerText.digits(number).isEmpty() || number.startsWith("-"))) {
-                    Diagnostics.log(c, "Android не передал номер");
+                    AudioReport.begin(start, false);
+                    Diagnostics.log(c, AudioReport.finish(c, "Android не передал номер"));
                     return;
                 }
                 long waitUntil = start + 850;
@@ -79,7 +80,7 @@ final class Announcements {
                     SystemClock.sleep(35);
                 BooleanSupplier active = () -> SEQUENCE.get() == sequence &&
                         callState(c) == TelephonyManager.CALL_STATE_RINGING;
-                String result = guarded(c, null, number, hidden, false, start, deadline, active);
+                String result = report(c, null, number, hidden, false, start, deadline, active);
                 Diagnostics.log(c, result);
             } finally {
                 finish.run();
@@ -87,10 +88,18 @@ final class Announcements {
         });
     }
 
+    private static String report(Context c, String name, String number, boolean hidden, boolean test,
+                                 long start, long deadline, BooleanSupplier active) {
+        AudioReport.begin(start, test);
+        return AudioReport.finish(c, guarded(c, name, number, hidden, test, start, deadline, active));
+    }
+
     private static String guarded(Context c, String name, String number, boolean hidden, boolean test,
                                   long start, long deadline, BooleanSupplier active) {
         try {
             Settings s = new Settings(c);
+            AudioReport.add(s.stream.label + ", громкость " + s.volume + "%, скорость " + s.speed
+                    + "%, высота " + s.pitch + "%, задержка " + s.delay + " с, чёткость " + (s.clarity ? "вкл" : "выкл"));
             if (!test && !s.enabled) return "Озвучивание выключено";
             if (!active.getAsBoolean()) return "Звонок уже завершён";
             if (!test && !Access.contacts(c)) return "Нет доступа к контактам";
@@ -114,6 +123,12 @@ final class Announcements {
             }
             if (s.volume == 0) return "Громкость речи равна нулю";
             short[] samples = known && !test ? NameAudio.load(c, text, s) : SpeechEngine.speak(c, text, s);
+            AudioReport.levels(samples);
+            if (s.clarity) {
+                samples = SpeechPcm.clear(samples);
+                AudioReport.add("После обработки");
+                AudioReport.levels(samples);
+            }
             long due = start + s.delay * 1000L;
             while (SystemClock.elapsedRealtime() < due) {
                 if (!active.getAsBoolean() || SystemClock.elapsedRealtime() >= deadline) return "Остановлено";
@@ -125,6 +140,7 @@ final class Announcements {
         } catch (IOException speech) {
             return "Не удалось озвучить текст";
         } catch (RuntimeException failed) {
+            AudioReport.add(failed.getClass().getSimpleName());
             return "Ошибка чтения контакта или звука";
         }
     }

@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 final class Settings {
     final boolean enabled, repeat;
     final int delay, volume, speed, pitch;
+    final boolean clarity;
     final SpeechStream stream;
     final CallerText.Mode mode;
     final String device, deviceName;
@@ -20,6 +21,7 @@ final class Settings {
         repeat = p.getBoolean("repeat", false);
         delay = bounded(p, "delay", 0, 0, 5);
         stream = SpeechStream.valueOf(p.getString("stream", SpeechStream.CALL.name()));
+        clarity = p.getBoolean("clarity", true);
         volume = bounded(p, "volume", 85, 0, 100);
         speed = bounded(p, "speed", 100, 70, 145);
         pitch = bounded(p, "pitch", 100, 70, 130);
@@ -32,6 +34,6 @@ final class Settings {
         return Math.max(min, Math.min(max, p.getInt(key, fallback)));
     }
 
-    String voiceKey() { return "tts4-" + speed + "-" + pitch; }
+    String voiceKey() { return "pcm5-" + speed + "-" + pitch; }
     String voiceName() { return "Русский"; }
 }

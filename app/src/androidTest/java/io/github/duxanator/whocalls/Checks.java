@@ -67,10 +67,30 @@ public final class Checks extends Instrumentation {
             short[] longNumber = SpeechEngine.speak(c, full, s);
             verifyVoice(c, "full", longNumber);
             check(longNumber.length > one.length * 3, "whole phone number");
-            byte[] data = Adpcm.encode(one);
-            check(data.length < one.length * 0.51, "compression");
-            short[] decoded = Adpcm.decode(data);
-            check(decoded.length == one.length, "size");
+            byte[] data = SpeechPcm.encode(one);
+            check(data.length == one.length * 2, "PCM size");
+            short[] high = new short[2400];
+            for (int i = 0; i < high.length; i++)
+                high[i] = (short)(20000 * Math.sin(2 * Math.PI * 10000 * i / 24000));
+            short[] filtered = SpeechPcm.to16k(high);
+            int alias = 0;
+            for (int i = 24; i < filtered.length - 24; i++)
+                alias = Math.max(alias, Math.abs((int)filtered[i]));
+            check(alias < 150, "SCO anti-aliasing");
+            check(Arrays.equals(new short[32], SpeechPcm.clear(new short[32])), "silent input");
+            for (int i = 0; i < 10; i++) {
+                AudioReport.begin(android.os.SystemClock.elapsedRealtime(), true);
+                AudioReport.add("sample-" + i);
+                AudioReport.finish(c, "ok");
+            }
+            var issue = AudioReport.issue(c);
+            String body = issue.getQueryParameter("body");
+            check("github.com".equals(issue.getHost()) && issue.getPath().equals("/DUXANATOR/who-calls-android/issues/new"), "issue target");
+            check(body.contains("sample-9") && body.contains("sample-8") && !body.contains("sample-7"), "two reports");
+            check(!AudioReport.read(c).contains("sample-1") && AudioReport.read(c).contains("sample-2"), "report limit");
+            Diagnostics.state(c).edit().remove("audioReports").commit();
+            short[] decoded = SpeechPcm.decode(data);
+            check(Arrays.equals(one, decoded), "lossless PCM");
             verifyVoice(c, "cached", decoded);
             if (Access.contacts(c)) {
                 NameAudio.load(c, "Лена", s);

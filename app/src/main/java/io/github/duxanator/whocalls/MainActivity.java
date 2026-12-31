@@ -47,7 +47,7 @@ public final class MainActivity extends Ui {
             changes.setTextSize(21);
             int pad = (int)(24 * getResources().getDisplayMetrics().density);
             changes.setPadding(pad,pad,pad,pad);
-            changes.setText("Вернули «Голосовой вызов» по умолчанию.\n\nТеперь можно выбрать, через какой аудиопоток читать имя. Откройте «Голос и громкость», нажмите «Аудиопоток» и выберите вариант.\n\nНажмите «Послушать голос». Если тишина, попробуйте другой поток. Выбор сохраняется и для звонков.");
+            changes.setText("Теперь имена сохраняются без потери качества. Включена «Чёткая речь». В разделе «Голос и громкость» можно сравнить звучание с ней и без неё.\n\nЕсли имя слышно плохо, откройте «Диагностика» и нажмите «Создать Issue на GitHub». Проверьте текст и подтвердите отправку.");
             var scroll = new android.widget.ScrollView(this);
             scroll.addView(changes);
             news = new android.app.AlertDialog.Builder(this).setTitle("Что нового · " + BuildConfig.VERSION_NAME)
@@ -155,6 +155,8 @@ public final class MainActivity extends Ui {
     private void redraw(boolean top) {
         int position = top ? 0 : scroll.getScrollY();
         s = new Settings(this);
+        setVolumeControlStream(page == Page.VOICE || page == Page.TEST
+                ? s.stream.type : AudioManager.USE_DEFAULT_STREAM_TYPE);
         body.removeAllViews();
         debugCache = null;
         switch (page) {
@@ -293,16 +295,23 @@ public final class MainActivity extends Ui {
         row(group(12),Shape.SLIDERS,"Аудиопоток",s.stream.label,this::chooseStream);
         add(body,button(playing ? "Остановить" : "Послушать голос",playing ? Shape.STOP : Shape.PLAY,
                 false,() -> preview("Лена",null,false)),12);
-        note("Для звонков и проверки используется один поток. У каждого потока может быть своя громкость. Android может не передать звук в гарнитуру.",13);
+        note("Боковыми кнопками регулируйте громкость выбранного потока. Нажмите «Послушать голос» для проверки.",13);
+        var clarity = toggle("Чёткая речь",s.clarity,false,on -> {
+            stopTest();
+            Settings.prefs(this).edit().putBoolean("clarity",on).apply();
+            redraw(false);
+        });
+        row(group(12),Shape.VOICE,"Чёткая речь","Подчеркнуть согласные и смягчить громкие пики",clarity::toggle,clarity);
+        row(group(10),Shape.PULSE,"Отчёт о звуке","Открыть диагностику",() -> go(Page.DIAG));
         section("Русский голос");
         note("Используем русский голос телефона без интернета. Если он недоступен, пробуем Google, затем Елену.",14);
         LinearLayout controls = group(18);
         slider(controls,"Громкость","volume",s.volume,0,100);
         slider(controls,"Скорость","speed",s.speed,70,145);
         slider(controls,"Высота","pitch",s.pitch,70,130);
-        note("Громкость речи зависит и от уровня звука в самой гарнитуре. Громкость телефона не меняется.",12);
+        note("Ползунок меняет громкость речи внутри приложения. У гарнитуры может быть своя регулировка.",12);
         row(group(16),Shape.SLIDERS,"Вернуть исходные значения",null,() -> {
-            Settings.prefs(this).edit().remove("volume").remove("speed").remove("pitch").remove("male").remove("stream").apply();
+            Settings.prefs(this).edit().remove("volume").remove("speed").remove("pitch").remove("male").remove("stream").remove("clarity").apply();
             NameJob.schedule(this,true); redraw(false);
         });
     }
@@ -468,7 +477,7 @@ public final class MainActivity extends Ui {
             note("Если Android запретил доступ к журналу, можно выбрать определитель. Он заменит текущий антиспам и не получит скрытые номера.",12);
         }
         row(group(16),Shape.SETTINGS,"Настройки приложения","Если Android больше не спрашивает",this::appInfo);
-        note("Имена читает синтезатор речи на телефоне. Интернет нужен только для обновлений с GitHub.",14);
+        note("Имена читает синтезатор речи на телефоне. Интернет нужен для обновлений и отправки отчёта через GitHub.",14);
     }
 
     private void permission(LinearLayout group, Shape shape,String title,String hint,String permission) {
@@ -544,6 +553,43 @@ public final class MainActivity extends Ui {
 
     private void diagnostics() {
         heading("Диагностика",this::back,null);
+        section("Отчёт о звуке");
+        note("Последние 8 проверок и звонков. Только технические данные, модель телефона и время. Без имён контактов, номеров и записи речи.",13);
+        LinearLayout reports = group(12);
+        row(reports,Shape.PULSE,"Создать Issue на GitHub","Две последние попытки · публичный отчёт",() -> {
+            if (Diagnostics.state(this).getString("audioReports","").isEmpty()) {
+                message("Сначала проверьте голос или дождитесь звонка");
+                return;
+            }
+            Uri url = AudioReport.issue(this);
+            new android.app.AlertDialog.Builder(this).setTitle("Открыть GitHub?")
+                    .setMessage("GitHub получит модель телефона, версию Android, время и данные о звуке двух последних попыток. После публикации отчёт увидят все. Добавьте, как было слышно, и нажмите Create.")
+                    .setNegativeButton("Отмена",null)
+                    .setPositiveButton("Открыть", (dialog, which) -> {
+                        try { startActivity(new Intent(Intent.ACTION_VIEW,url)); }
+                        catch (RuntimeException unavailable) { message("Откройте браузер или скопируйте отчёт вручную"); }
+                    }).show();
+        });
+        row(reports,Shape.BOOK,"Скопировать отчёт о звуке","Все 8 последних попыток",() -> {
+            if (Diagnostics.state(this).getString("audioReports","").isEmpty()) {
+                message("Сначала нажмите «Послушать голос» или дождитесь звонка");
+                return;
+            }
+            var clipboard = getSystemService(android.content.ClipboardManager.class);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Отчёт о звуке",AudioReport.read(this)));
+            message("Отчёт скопирован");
+        });
+        row(reports,Shape.PULSE,"Показать отчёт",null,() -> {
+            TextView detail = new TextView(this);
+            detail.setTextSize(15);
+            detail.setTextIsSelectable(true);
+            detail.setPadding(dp(20),dp(12),dp(20),dp(12));
+            detail.setText(AudioReport.read(this));
+            var panel = new android.widget.ScrollView(this);
+            panel.addView(detail);
+            new android.app.AlertDialog.Builder(this).setTitle("Отчёт о звуке").setView(panel)
+                    .setPositiveButton("Закрыть",null).show();
+        });
         var state = Diagnostics.state(this);
         var routes = Routes.available(this,s.device);
         long last = state.getLong("lastRing",0);
@@ -578,7 +624,7 @@ public final class MainActivity extends Ui {
         list.setLineSpacing(dp(4),1.16f);
         list.setPadding(dp(16),dp(16),dp(16),dp(16));
         if (!log.isEmpty()) row(events,Shape.BOOK,"Очистить журнал",null,() -> {
-            state.edit().remove("events").remove("lastRing").apply();
+            state.edit().remove("events").remove("audioReports").remove("lastRing").apply();
             Privacy.clearHistory(this);
             redraw(false);
         });

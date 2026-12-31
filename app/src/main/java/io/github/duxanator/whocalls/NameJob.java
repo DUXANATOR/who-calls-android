@@ -124,7 +124,7 @@ public final class NameJob extends JobService {
                 short[] samples;
                 try { samples = SpeechEngine.speak(this, name, voice); }
                 catch (IOException badName) { continue; }
-                if (used + 3 + samples.length / 2 > NameAudio.LIMIT) break;
+                if (used + samples.length * 2L > NameAudio.LIMIT) break;
                 if (stopped(id)) return;
                 if (NameAudio.store(this, file, samples, voice, false)) used += file.length();
             }
