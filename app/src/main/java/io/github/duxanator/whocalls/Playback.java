@@ -33,6 +33,11 @@ final class Playback {
         if (settings.volume == 0) return "Громкость речи равна нулю";
         List<Routes.Endpoint> targets = Routes.available(context, settings.device);
         if (targets.isEmpty()) return Routes.missing(settings);
+        boolean call = settings.stream == SpeechStream.CALL;
+        targets.sort(java.util.Comparator.comparingInt(e -> {
+            if (e.wired()) return 1;
+            return e.voice() == call ? 0 : 2;
+        }));
         for (Routes.Endpoint target : targets) {
             if (!live()) return stopped();
             try {
@@ -43,7 +48,7 @@ final class Playback {
                 if (began) return "Воспроизведение прервано";
             }
         }
-        return live() ? "Android не направил звук в гарнитуру" : stopped();
+        return live() ? "Android не направил звук в гарнитуру. Попробуйте другой аудиопоток" : stopped();
     }
 
     private String stopped() {
@@ -79,10 +84,7 @@ final class Playback {
             if (sco && !Routes.matches(context, target, manager.getCommunicationDevice())) {
                 requested = manager.setCommunicationDevice(target.device());
             }
-            AudioAttributes attributes = new AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setUsage(sco ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_MEDIA)
-                    .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE).build();
+            AudioAttributes attributes = settings.stream.attributes();
             AudioFormat format = new AudioFormat.Builder().setSampleRate(hz)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
             track = new AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
@@ -129,7 +131,7 @@ final class Playback {
                 }
                 SystemClock.sleep(10);
             }
-            return "Отправлено · " + target.kind();
+            return settings.stream.label + " · " + target.kind();
         } finally {
             if (link != null) link.close();
             if (track != null) {

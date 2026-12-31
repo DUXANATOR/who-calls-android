@@ -47,7 +47,7 @@ public final class MainActivity extends Ui {
             changes.setTextSize(21);
             int pad = (int)(24 * getResources().getDisplayMetrics().density);
             changes.setPadding(pad,pad,pad,pad);
-            changes.setText("Теперь имена читает русский голос из настроек телефона. Если он недоступен, приложение подберёт другой голос без интернета.\n\nВ наушниках сначала пробуем канал музыки, чтобы имя было слышно чётче. Если он недоступен, пробуем канал разговоров.\n\nОткройте «Голос и громкость» и нажмите «Послушать голос».");
+            changes.setText("Вернули «Голосовой вызов» по умолчанию.\n\nТеперь можно выбрать, через какой аудиопоток читать имя. Откройте «Голос и громкость», нажмите «Аудиопоток» и выберите вариант.\n\nНажмите «Послушать голос». Если тишина, попробуйте другой поток. Выбор сохраняется и для звонков.");
             var scroll = new android.widget.ScrollView(this);
             scroll.addView(changes);
             news = new android.app.AlertDialog.Builder(this).setTitle("Что нового · " + BuildConfig.VERSION_NAME)
@@ -290,21 +290,39 @@ public final class MainActivity extends Ui {
 
     private void voice() {
         heading("Голос и громкость",this::back,null);
+        row(group(12),Shape.SLIDERS,"Аудиопоток",s.stream.label,this::chooseStream);
+        add(body,button(playing ? "Остановить" : "Послушать голос",playing ? Shape.STOP : Shape.PLAY,
+                false,() -> preview("Лена",null,false)),12);
+        note("Для звонков и проверки используется один поток. У каждого потока может быть своя громкость. Android может не передать звук в гарнитуру.",13);
         section("Русский голос");
-        note("Используем русский голос телефона без интернета. Если он недоступен, пробуем Google, затем Елену. Для наушников сначала пробуем канал музыки.",14);
+        note("Используем русский голос телефона без интернета. Если он недоступен, пробуем Google, затем Елену.",14);
         LinearLayout controls = group(18);
         slider(controls,"Громкость","volume",s.volume,0,100);
         slider(controls,"Скорость","speed",s.speed,70,145);
         slider(controls,"Высота","pitch",s.pitch,70,130);
         note("Громкость речи зависит и от уровня звука в самой гарнитуре. Громкость телефона не меняется.",12);
-        add(body,button(playing ? "Остановить" : "Послушать голос",playing ? Shape.STOP : Shape.PLAY,
-                false,() -> preview("Лена",null,false)),18);
         row(group(16),Shape.SLIDERS,"Вернуть исходные значения",null,() -> {
-            Settings.prefs(this).edit().remove("volume").remove("speed").remove("pitch").remove("male").apply();
+            Settings.prefs(this).edit().remove("volume").remove("speed").remove("pitch").remove("male").remove("stream").apply();
             NameJob.schedule(this,true); redraw(false);
         });
     }
 
+
+    private void chooseStream() {
+        stopTest();
+        redraw(false);
+        SpeechStream[] streams = SpeechStream.values();
+        String[] labels = new String[streams.length];
+        for (int i = 0; i < streams.length; i++) labels[i] = streams[i].label;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Аудиопоток")
+                .setSingleChoiceItems(labels, s.stream.ordinal(), (dialog, index) -> {
+                    Settings.prefs(this).edit().putString("stream", streams[index].name()).apply();
+                    dialog.dismiss();
+                    redraw(false);
+                })
+                .setNegativeButton("Отмена", null).show();
+    }
 
     private void slider(LinearLayout host,String title,String key,int initial,int min,int max) {
         if (host.getChildCount() != 0) divider(host,16);

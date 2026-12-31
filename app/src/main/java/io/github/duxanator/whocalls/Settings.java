@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 final class Settings {
     final boolean enabled, repeat;
     final int delay, volume, speed, pitch;
+    final SpeechStream stream;
     final CallerText.Mode mode;
     final String device, deviceName;
 
@@ -18,6 +19,7 @@ final class Settings {
         enabled = p.getBoolean("enabled", true);
         repeat = p.getBoolean("repeat", false);
         delay = bounded(p, "delay", 0, 0, 5);
+        stream = SpeechStream.valueOf(p.getString("stream", SpeechStream.CALL.name()));
         volume = bounded(p, "volume", 85, 0, 100);
         speed = bounded(p, "speed", 100, 70, 145);
         pitch = bounded(p, "pitch", 100, 70, 130);

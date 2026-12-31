@@ -5,7 +5,6 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +46,6 @@ final class Routes {
             return List.of();
         }
         List<Endpoint> result = new ArrayList<>(items.values());
-        result.sort(Comparator.comparingInt(e -> e.voice() ? 2 : e.wired() ? 1 : 0));
         return result;
     }
 
