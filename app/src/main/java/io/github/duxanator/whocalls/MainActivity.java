@@ -47,7 +47,11 @@ public final class MainActivity extends Ui {
             changes.setTextSize(21);
             int pad = (int)(24 * getResources().getDisplayMetrics().density);
             changes.setPadding(pad,pad,pad,pad);
-            changes.setText("В разделе «Голос и громкость» появился режим «На улице». Он приглушает бас и выделяет согласные. Выключите его, чтобы услышать исходный голос телефона.\n\nНажмите «Послушать голос» и сравните оба варианта на одной громкости.\n\nПриложение заново подготовит имена в исходном качестве.");
+            String restore = new Settings(this).hasPreviousVoice()
+                    ? "\n\nПрежний темп и высоту можно вернуть в разделе «Голос и громкость»." : "";
+            changes.setText("Канал гарнитуры теперь выбирается автоматически.\n\n"
+                    + "По умолчанию голос звучит в обычном темпе и без усиления высоких частот. "
+                    + "Режим «На улице» можно включить вручную." + restore);
             var scroll = new android.widget.ScrollView(this);
             scroll.addView(changes);
             news = new android.app.AlertDialog.Builder(this).setTitle("Что нового · " + BuildConfig.VERSION_NAME)
@@ -70,6 +74,13 @@ public final class MainActivity extends Ui {
 
     private boolean waitingForSco() {
         return headsets.stream().anyMatch(h -> s.device.isEmpty() || s.device.equals(h.key()));
+    }
+
+    private static String availableHeadset(java.util.List<Routes.Endpoint> routes) {
+        var first = routes.get(0);
+        if (routes.size() == 1 || (!first.key().isEmpty()
+                && routes.stream().allMatch(e -> first.key().equals(e.key())))) return first.name();
+        return "Доступно несколько каналов";
     }
     private final Handler main = new Handler(Looper.getMainLooper());
     private TextView debugCache;
@@ -198,7 +209,7 @@ public final class MainActivity extends Ui {
                 !connected ? (waitingForSco() ? "Нет аудиоканала" : "Нет гарнитуры") : "Всё готово";
         String detail = !s.enabled ? "Включите, чтобы слышать имена" :
                 !ready ? "Разрешите определять звонки и контакты" :
-                !connected ? (waitingForSco() ? "Проверьте при входящем звонке" : "Озвучивание ждёт подключения") : routes.get(0).name();
+                !connected ? (waitingForSco() ? "Проверьте при входящем звонке" : "Озвучивание ждёт подключения") : availableHeadset(routes);
         TextView headline = add(labels,text(title,23,white,710),0);
         headline.setLetterSpacing(-0.02f);
         add(labels,text(detail,14,0xFFE0EBFF,440),6);
@@ -250,7 +261,7 @@ public final class MainActivity extends Ui {
         Set<String> seen = new HashSet<>();
         for (Routes.Endpoint e : Routes.available(this,"")) {
             if (e.key().isEmpty() || !seen.add(e.key())) continue;
-            row(list,Shape.BT,e.name(),e.kind(),() -> select(e.key(),e.name()),choice(s.device.equals(e.key())));
+            row(list,Shape.BT,e.name(),"Подключено",() -> select(e.key(),e.name()),choice(s.device.equals(e.key())));
         }
         for (HandsFree.Headset h : headsets) {
             if (h.key().isEmpty() || !seen.add(h.key())) continue;
@@ -269,6 +280,7 @@ public final class MainActivity extends Ui {
     }
 
     private void select(String key, String name) {
+        if (!key.equals(s.device)) Announcements.cancel();
         Settings.prefs(this).edit().putString("device",key).putString("deviceName",name).apply();
         redraw(false);
     }
@@ -309,8 +321,19 @@ public final class MainActivity extends Ui {
         slider(controls,"Громкость","volume",s.volume,0,100);
         slider(controls,"Скорость","speed",s.speed,70,145);
         slider(controls,"Высота","pitch",s.pitch,70,130);
+        if (s.hasPreviousVoice()) {
+            row(group(12),Shape.VOICE,"Вернуть прежний темп и высоту",
+                    "Скорость " + s.previousSpeed + " %  ·  Высота " + s.previousPitch + " %",() -> {
+                stopTest();
+                main.removeCallbacks(rebuildVoice);
+                if (Settings.restorePreviousVoice(this)) NameJob.schedule(this,true);
+                redraw(false);
+            });
+        }
         note("Ползунок меняет громкость речи внутри приложения. У гарнитуры может быть своя регулировка.",12);
         row(group(16),Shape.SLIDERS,"Вернуть исходные значения",null,() -> {
+            stopTest();
+            main.removeCallbacks(rebuildVoice);
             Settings.prefs(this).edit().remove("volume").remove("speed").remove("pitch").remove("male").remove("stream").remove("clarity").apply();
             NameJob.schedule(this,true); redraw(false);
         });
@@ -366,8 +389,8 @@ public final class MainActivity extends Ui {
         heading("Проверка звука",this::back,null);
         var routes = Routes.available(this,s.device);
         row(group(16),Shape.HEADSET,routes.isEmpty() ?
-                        (waitingForSco() ? "Нет аудиоканала" : Routes.missing(s)) : routes.get(0).name(),
-                routes.isEmpty() ? (waitingForSco() ? Routes.NO_CHANNEL : "Подключите наушники для проверки") : routes.get(0).kind(),
+                        (waitingForSco() ? "Нет аудиоканала" : Routes.missing(s)) : availableHeadset(routes),
+                routes.isEmpty() ? (waitingForSco() ? Routes.NO_CHANNEL : "Подключите наушники для проверки") : "Канал выбирается автоматически",
                 () -> { if (!history.isEmpty() && history.peek()==Page.DEVICES) back(); else go(Page.DEVICES); });
         section("Что произнести");
         LinearLayout list = group(10);
@@ -597,8 +620,8 @@ public final class MainActivity extends Ui {
         section("Работа в фоне");
         LinearLayout status = group(10);
         row(status,Shape.SHIELD,"Разрешения",Access.ready(this) ? "Всё настроено" : "Нужна настройка",() -> go(Page.ACCESS));
-        row(status,Shape.HEADSET,"Вывод звука",routes.isEmpty() ? (waitingForSco() ? Routes.NO_CHANNEL : Routes.missing(s)) :
-                routes.get(0).name() + " · " + routes.get(0).kind(),() -> go(Page.DEVICES));
+        row(status,Shape.HEADSET,"Доступная гарнитура",routes.isEmpty() ? (waitingForSco() ? Routes.NO_CHANNEL : Routes.missing(s)) :
+                availableHeadset(routes),() -> go(Page.DEVICES));
         row(status,Shape.PHONE,"Последний входящий",last == 0 ? "Звонков пока не было" :
                 new java.text.SimpleDateFormat("dd.MM.yyyy, HH:mm:ss",Locale.ROOT).format(new java.util.Date(last)),null);
         row(status,Shape.PULSE,"Фоновая работа",backgroundState(),this::appInfo);

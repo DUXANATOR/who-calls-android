@@ -24,6 +24,7 @@ final class HandsFree implements BluetoothProfile.ServiceListener, AutoCloseable
     private BluetoothProfile service;
     private boolean closed;
     private long checkedAt;
+    private String checkedKey;
     private Boolean currentAudio;
 
     HandsFree(Context context, Consumer<List<Headset>> callback) {
@@ -48,6 +49,7 @@ final class HandsFree implements BluetoothProfile.ServiceListener, AutoCloseable
 
     @Override public synchronized void onServiceConnected(int profile, BluetoothProfile proxy) {
         service = proxy;
+        checkedKey = null;
         if (closed) { close(); return; }
         refresh();
     }
@@ -69,7 +71,8 @@ final class HandsFree implements BluetoothProfile.ServiceListener, AutoCloseable
     synchronized Boolean audioConnected(String wanted) {
         if (!(service instanceof BluetoothHeadset headset) || closed) return null;
         long now = android.os.SystemClock.elapsedRealtime();
-        if (now - checkedAt < 100) return currentAudio;
+        if (wanted.equals(checkedKey) && now - checkedAt < 100) return currentAudio;
+        checkedKey = wanted;
         checkedAt = now;
         currentAudio = null;
         try {

@@ -60,8 +60,36 @@ public final class Checks extends Instrumentation {
             check(!Privacy.recordUnknown(c, num, 1610001), "expired");
             Privacy.clearHistory(c);
 
+            int sco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO, a2dp = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP;
+            check(Routes.preferMedia(sco, "set", a2dp, "set"), "paired profiles");
+            check(!Routes.preferMedia(sco, "", a2dp, ""), "two hidden addresses");
+            check(!Routes.preferMedia(sco, "set", a2dp, "other"), "two different headsets");
+            check(!Routes.preferMedia(sco, "set", AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "set"),
+                    "no speaker fallback");
+            check(!Routes.preferMedia(AudioDeviceInfo.TYPE_BLE_HEADSET, "le", a2dp, "le"), "LE unchanged");
+            Settings.prefs(c).edit().clear().putInt("speed", 70).putInt("pitch", 103)
+                    .putBoolean("clarity", true).putInt("volume", 53).putString("device", "fixed")
+                    .putString("stream", SpeechStream.NOTIFICATION.name()).putInt("delay", 1)
+                    .putBoolean("enabled", false).commit();
+            Settings migrated = new Settings(c);
+            check(!migrated.clarity && migrated.speed == 100 && migrated.pitch == 100, "neutral after upgrade");
+            check(migrated.volume == 53 && migrated.stream == SpeechStream.NOTIFICATION
+                    && "fixed".equals(migrated.device) && !migrated.enabled && migrated.delay == 1, "preserve settings");
+            check(migrated.hasPreviousVoice() && migrated.previousSpeed == 70 && migrated.previousPitch == 103,
+                    "previous tempo available");
+            Settings.prefs(c).edit().putBoolean("clarity", true).putInt("pitch", 99).commit();
+            Settings changed = new Settings(c);
+            check(changed.clarity && changed.pitch == 99, "migration runs only once");
+            check(Settings.restorePreviousVoice(c), "restore prior cadence");
+            Settings restored = new Settings(c);
+            check(restored.speed == 70 && restored.pitch == 103 && !restored.clarity && restored.volume == 53,
+                    "restore cadence without EQ");
+            check(!restored.hasPreviousVoice() && !Settings.restorePreviousVoice(c), "restore is one-shot");
+            check(!restored.voiceKey().equals(migrated.voiceKey()), "do not play old tempo after migration");
             Settings.prefs(c).edit().clear().commit();
             Settings s = new Settings(c);
+            check(!s.clarity && !s.hasPreviousVoice() && s.speed == 100 && s.pitch == 100
+                    && s.stream == SpeechStream.CALL, "fresh defaults");
             SpeechPcm firstVoice = SpeechEngine.speak(c, "Лена", s);
             short[] one = firstVoice.samples();
             verifyVoice(c, "elena", one);

@@ -12,6 +12,34 @@ import java.util.Map;
 final class Routes {
     record Endpoint(AudioDeviceInfo device, String key, String name, boolean voice, boolean wired) {
         String kind() { return voice ? "Bluetooth · разговоры" : wired ? "Проводная" : "Bluetooth · медиа"; }
+        int type() { return device.getType(); }
+    }
+
+    // Keep distinct headsets in their current order. Swap profiles only when
+    // their identity is known: two hidden Bluetooth addresses prove nothing.
+    static boolean preferMedia(int firstType, String firstKey, int otherType, String otherKey) {
+        return firstType == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                && otherType == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                && !firstKey.isEmpty() && firstKey.equals(otherKey);
+    }
+
+    static void orderFallbacks(List<Endpoint> targets, boolean call) {
+        targets.sort(java.util.Comparator.comparingInt(e -> {
+            if (e.wired()) return 1;
+            return e.voice() == call ? 0 : 2;
+        }));
+        if (!call) return;
+        for (int i = 0; i < targets.size(); i++) {
+            Endpoint first = targets.get(i);
+            if (first.type() != AudioDeviceInfo.TYPE_BLUETOOTH_SCO) continue;
+            for (int j = i + 1; j < targets.size(); j++) {
+                Endpoint other = targets.get(j);
+                if (preferMedia(first.type(), first.key(), other.type(), other.key())) {
+                    targets.add(i++, targets.remove(j));
+                    break;
+                }
+            }
+        }
     }
 
     static boolean supported(int type) {
@@ -78,7 +106,8 @@ final class Routes {
         if (actual == null || !actual.isSink() || !supported(actual.getType())) return false;
         // A2DP and SCO can expose the same Bluetooth address with different audio paths.
         if (target.device().getType() != actual.getType()) return false;
-        if (target.device().getId() == actual.getId()) return true;
+        if (target.device().getId() == actual.getId() &&
+                java.util.Objects.equals(target.device().getAddress(), actual.getAddress())) return true;
         return !target.key().isEmpty() && target.key().equals(describe(c, actual).key());
     }
 
